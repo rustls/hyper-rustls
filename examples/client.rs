@@ -2,6 +2,12 @@
 //!
 //! First parameter is the mandatory URL to GET.
 //! Second parameter is an optional path to CA store.
+
+use std::str::FromStr;
+#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
+use std::sync::Arc;
+use std::{env, io};
+
 use http::Uri;
 use http_body_util::{BodyExt, Empty};
 use hyper::body::Bytes;
@@ -10,9 +16,6 @@ use hyper_util::{client::legacy::Client, rt::TokioExecutor};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::CertificateDer;
 use rustls::RootCertStore;
-
-use std::str::FromStr;
-use std::{env, io};
 
 fn main() {
     // Send GET request and inspect result, with proper error handling.
@@ -28,11 +31,11 @@ fn error(err: String) -> io::Error {
 
 #[tokio::main]
 async fn run_client() -> io::Result<()> {
-    // Set a process wide default crypto provider.
-    #[cfg(feature = "ring")]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
+    #[expect(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
     #[cfg(feature = "aws-lc-rs")]
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
 
     // First parameter is target URL (mandatory).
     let url = match env::args().nth(1) {
@@ -54,12 +57,16 @@ async fn run_client() -> io::Result<()> {
             let mut roots = RootCertStore::empty();
             roots.add_parsable_certificates(certs);
             // TLS client config using the custom CA store for lookups
-            rustls::ClientConfig::builder()
+            rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
                 .with_root_certificates(roots)
                 .with_no_client_auth()
         }
         // Default TLS client config with native roots
-        None => rustls::ClientConfig::builder()
+        None => rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_native_roots()?
             .with_no_client_auth(),
     };

@@ -73,7 +73,12 @@ impl ConnectorBuilder<WantsTlsConfig> {
         any(feature = "ring", feature = "aws-lc-rs"),
         feature = "rustls-platform-verifier"
     ))]
+    #[deprecated(
+        since = "0.27.11",
+        note = "Use `with_provider_and_platform_verifier()` instead"
+    )]
     pub fn with_platform_verifier(self) -> ConnectorBuilder<WantsSchemes> {
+        #[expect(deprecated)]
         self.try_with_platform_verifier()
             .expect("failure to initialize platform verifier")
     }
@@ -86,9 +91,14 @@ impl ConnectorBuilder<WantsTlsConfig> {
         any(feature = "ring", feature = "aws-lc-rs"),
         feature = "rustls-platform-verifier"
     ))]
+    #[deprecated(
+        since = "0.27.11",
+        note = "Use `with_provider_and_platform_verifier()` instead"
+    )]
     pub fn try_with_platform_verifier(
         self,
     ) -> Result<ConnectorBuilder<WantsSchemes>, rustls::Error> {
+        #[expect(deprecated)]
         Ok(self.with_tls_config(
             ClientConfig::builder()
                 .try_with_platform_verifier()?
@@ -121,7 +131,12 @@ impl ConnectorBuilder<WantsTlsConfig> {
         any(feature = "ring", feature = "aws-lc-rs"),
         feature = "rustls-native-certs"
     ))]
+    #[deprecated(
+        since = "0.27.11",
+        note = "Use `with_provider_and_native_roots()` instead"
+    )]
     pub fn with_native_roots(self) -> std::io::Result<ConnectorBuilder<WantsSchemes>> {
+        #[expect(deprecated)]
         Ok(self.with_tls_config(
             ClientConfig::builder()
                 .with_native_roots()?
@@ -151,7 +166,12 @@ impl ConnectorBuilder<WantsTlsConfig> {
     ///
     /// See [`ConfigBuilderExt::with_webpki_roots`]
     #[cfg(all(any(feature = "ring", feature = "aws-lc-rs"), feature = "webpki-roots"))]
+    #[deprecated(
+        since = "0.27.11",
+        note = "Use `with_provider_and_webpki_roots()` instead"
+    )]
     pub fn with_webpki_roots(self) -> ConnectorBuilder<WantsSchemes> {
+        #[expect(deprecated)]
         self.with_tls_config(
             ClientConfig::builder()
                 .with_webpki_roots()
@@ -394,15 +414,19 @@ impl ConnectorBuilder<WantsProtocols3> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(feature = "ring", feature = "aws-lc-rs")))]
 mod tests {
+    use std::sync::Arc;
+
+    use rustls::crypto::CryptoProvider;
+
     // Typical usage
     #[test]
     #[cfg(all(feature = "webpki-roots", feature = "http1"))]
     fn test_builder() {
-        ensure_global_state();
         let _connector = super::ConnectorBuilder::new()
-            .with_webpki_roots()
+            .with_provider_and_webpki_roots(provider())
+            .unwrap()
             .https_only()
             .enable_http1()
             .build();
@@ -412,9 +436,10 @@ mod tests {
     #[cfg(feature = "http1")]
     #[should_panic(expected = "ALPN protocols should not be pre-defined")]
     fn test_reject_predefined_alpn() {
-        ensure_global_state();
         let roots = rustls::RootCertStore::empty();
-        let mut config_with_alpn = rustls::ClientConfig::builder()
+        let mut config_with_alpn = rustls::ClientConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_root_certificates(roots)
             .with_no_client_auth();
         config_with_alpn.alpn_protocols = vec![b"fancyprotocol".to_vec()];
@@ -428,9 +453,10 @@ mod tests {
     #[test]
     #[cfg(all(feature = "http1", feature = "http2"))]
     fn test_alpn() {
-        ensure_global_state();
         let roots = rustls::RootCertStore::empty();
-        let tls_config = rustls::ClientConfig::builder()
+        let tls_config = rustls::ClientConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_root_certificates(roots)
             .with_no_client_auth();
         let connector = super::ConnectorBuilder::new()
@@ -491,10 +517,14 @@ mod tests {
         assert_eq!(&connector.tls_config.alpn_protocols, &[b"h2".to_vec()]);
     }
 
-    fn ensure_global_state() {
-        #[cfg(feature = "ring")]
-        let _ = rustls::crypto::ring::default_provider().install_default();
+    fn provider() -> Arc<CryptoProvider> {
         #[cfg(feature = "aws-lc-rs")]
-        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        {
+            return Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        }
+        #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
+        {
+            return Arc::new(rustls::crypto::ring::default_provider());
+        }
     }
 }
