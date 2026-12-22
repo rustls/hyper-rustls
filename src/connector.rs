@@ -213,6 +213,7 @@ pub trait ResolveServerName {
 
 #[cfg(all(
     test,
+    feature = "http1",
     any(feature = "ring", feature = "aws-lc-rs"),
     any(
         feature = "rustls-native-certs",
