@@ -414,6 +414,36 @@ mod tests {
     use rustls::crypto::CryptoProvider;
     use rustls::enums::ApplicationProtocol;
 
+    #[test]
+    #[cfg(feature = "webpki-roots")]
+    fn tls12_feature_only_applies_to_the_default_provider() {
+        let tls12_enabled = |config: &rustls::ClientConfig| {
+            !config
+                .provider()
+                .tls12_cipher_suites
+                .is_empty()
+        };
+        #[expect(deprecated)]
+        let default = super::ConnectorBuilder::new().with_webpki_roots();
+        assert_eq!(
+            tls12_enabled(&default.0.tls_config),
+            cfg!(feature = "tls12")
+        );
+
+        let provider = if cfg!(feature = "tls12") {
+            rustls_aws_lc_rs::DEFAULT_TLS13_PROVIDER
+        } else {
+            rustls_aws_lc_rs::DEFAULT_PROVIDER
+        };
+        let explicit = super::ConnectorBuilder::new()
+            .with_provider_and_webpki_roots(provider)
+            .unwrap();
+        assert_eq!(
+            tls12_enabled(&explicit.0.tls_config),
+            !cfg!(feature = "tls12")
+        );
+    }
+
     // Typical usage
     #[test]
     #[cfg(all(feature = "webpki-roots", feature = "http1"))]

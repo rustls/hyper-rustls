@@ -69,7 +69,7 @@ jobs:
           RUST_BACKTRACE: 1
 
       - name: cargo test (debug; HTTP/2 only)
-        run: cargo test --locked --no-default-features --features aws-lc-rs,native-tokio,http2,tls12,logging
+        run: cargo test --locked --lib --no-default-features --features aws-lc-rs,webpki-tokio,http2,logging
         env:
           RUST_BACKTRACE: 1
 
