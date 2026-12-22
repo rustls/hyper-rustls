@@ -213,7 +213,8 @@ pub trait ResolveServerName {
 
 #[cfg(all(
     test,
-    any(feature = "ring", feature = "aws-lc-rs"),
+    feature = "http1",
+    feature = "aws-lc-rs",
     any(
         feature = "rustls-native-certs",
         feature = "webpki-roots",
@@ -225,7 +226,6 @@ mod tests {
 
     use http::Uri;
     use hyper_util::rt::TokioIo;
-    use rustls::crypto::CryptoProvider;
     use tokio::net::TcpStream;
     use tower_service::Service;
 
@@ -267,9 +267,8 @@ mod tests {
         allow: Allow,
         scheme: Scheme,
     ) -> Result<MaybeHttpsStream<TokioIo<TcpStream>>, BoxError> {
-        let config_builder = rustls::ClientConfig::builder_with_provider(provider())
-            .with_safe_default_protocol_versions()
-            .unwrap();
+        let config_builder =
+            rustls::ClientConfig::builder(Arc::new(rustls_aws_lc_rs::DEFAULT_PROVIDER));
 
         cfg_if::cfg_if! {
             if #[cfg(feature = "rustls-platform-verifier")] {
@@ -281,7 +280,7 @@ mod tests {
             }
         }
 
-        let config = config_builder.with_no_client_auth();
+        let config = config_builder.with_no_client_auth()?;
         let builder = HttpsConnectorBuilder::new().with_tls_config(config);
         let mut service = match allow {
             Allow::Https => builder.https_only(),
@@ -307,16 +306,5 @@ mod tests {
     enum Scheme {
         Https,
         Http,
-    }
-
-    fn provider() -> Arc<CryptoProvider> {
-        #[cfg(feature = "aws-lc-rs")]
-        {
-            return Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        }
-        #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
-        {
-            return Arc::new(rustls::crypto::ring::default_provider());
-        }
     }
 }

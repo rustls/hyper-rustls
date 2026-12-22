@@ -6,7 +6,7 @@
 //! ## Example client
 //!
 //! ```no_run
-//! # #[cfg(all(feature = "rustls-native-certs", feature = "http1"))]
+//! # #[cfg(all(feature = "rustls-native-certs", feature = "http1", feature = "aws-lc-rs"))]
 //! # fn main() {
 //! use http::StatusCode;
 //! use http_body_util::Empty;
@@ -17,7 +17,7 @@
 //! let mut rt = tokio::runtime::Runtime::new().unwrap();
 //! let url = ("https://hyper.rs").parse().unwrap();
 //! let https = hyper_rustls::HttpsConnectorBuilder::new()
-//!     .with_native_roots()
+//!     .with_provider_and_native_roots(rustls_aws_lc_rs::DEFAULT_PROVIDER)
 //!     .expect("no native root CA certificates found")
 //!     .https_only()
 //!     .enable_http1()
@@ -28,7 +28,7 @@
 //! let res = rt.block_on(client.get(url)).unwrap();
 //! assert_eq!(res.status(), StatusCode::OK);
 //! # }
-//! # #[cfg(not(all(feature = "rustls-native-certs", feature = "http1")))]
+//! # #[cfg(not(all(feature = "rustls-native-certs", feature = "http1", feature = "aws-lc-rs")))]
 //! # fn main() {}
 //! ```
 
@@ -41,7 +41,7 @@ mod stream;
 
 #[cfg(feature = "logging")]
 mod log {
-    #[cfg(any(feature = "rustls-native-certs", feature = "webpki-roots"))]
+    #[cfg(feature = "rustls-native-certs")]
     pub(crate) use log::debug;
     #[cfg(feature = "rustls-native-certs")]
     pub(crate) use log::warn;
@@ -49,9 +49,9 @@ mod log {
 
 #[cfg(not(feature = "logging"))]
 mod log {
-    #[cfg(any(feature = "rustls-native-certs", feature = "webpki-roots"))]
+    #[cfg(feature = "rustls-native-certs")]
     macro_rules! debug    ( ($($tt:tt)*) => {{}} );
-    #[cfg(any(feature = "rustls-native-certs", feature = "webpki-roots"))]
+    #[cfg(feature = "rustls-native-certs")]
     pub(crate) use debug;
     #[cfg(feature = "rustls-native-certs")]
     macro_rules! warn_    ( ($($tt:tt)*) => {{}} );

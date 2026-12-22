@@ -4,7 +4,6 @@
 //! Second parameter is an optional path to CA store.
 
 use std::str::FromStr;
-#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 use std::sync::Arc;
 use std::{env, io};
 
@@ -31,11 +30,7 @@ fn error(err: String) -> io::Error {
 
 #[tokio::main]
 async fn run_client() -> io::Result<()> {
-    #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
-    #[expect(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    #[cfg(feature = "aws-lc-rs")]
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let provider = Arc::new(rustls_aws_lc_rs::DEFAULT_PROVIDER);
 
     // First parameter is target URL (mandatory).
     let url = match env::args().nth(1) {
@@ -57,18 +52,16 @@ async fn run_client() -> io::Result<()> {
             let mut roots = RootCertStore::empty();
             roots.add_parsable_certificates(certs);
             // TLS client config using the custom CA store for lookups
-            rustls::ClientConfig::builder_with_provider(provider)
-                .with_safe_default_protocol_versions()
-                .unwrap()
+            rustls::ClientConfig::builder(provider)
                 .with_root_certificates(roots)
                 .with_no_client_auth()
+                .map_err(io::Error::other)?
         }
         // Default TLS client config with native roots
-        None => rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
+        None => rustls::ClientConfig::builder(provider)
             .with_native_roots()?
-            .with_no_client_auth(),
+            .with_no_client_auth()
+            .map_err(io::Error::other)?,
     };
     // Prepare the HTTPS connector
     let https = hyper_rustls::HttpsConnectorBuilder::new()
