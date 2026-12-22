@@ -35,10 +35,6 @@ fn error(err: String) -> io::Error {
 
 #[tokio::main]
 async fn run_server() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
-    #[expect(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    #[cfg(feature = "aws-lc-rs")]
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
 
     // First parameter is port number (optional, defaults to 1337)

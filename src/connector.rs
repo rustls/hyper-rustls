@@ -214,7 +214,7 @@ pub trait ResolveServerName {
 #[cfg(all(
     test,
     feature = "http1",
-    any(feature = "ring", feature = "aws-lc-rs"),
+    feature = "aws-lc-rs",
     any(
         feature = "rustls-native-certs",
         feature = "webpki-roots",
@@ -311,13 +311,6 @@ mod tests {
     }
 
     fn provider() -> Arc<CryptoProvider> {
-        #[cfg(feature = "aws-lc-rs")]
-        {
-            return Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        }
-        #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
-        {
-            return Arc::new(rustls::crypto::ring::default_provider());
-        }
+        Arc::new(rustls::crypto::aws_lc_rs::default_provider())
     }
 }

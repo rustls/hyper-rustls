@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "hyper-rustls"
-version = "0.27.11"
+version = "0.28.0"
 dependencies = [
  "cfg-if",
  "http",
@@ -634,7 +634,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",

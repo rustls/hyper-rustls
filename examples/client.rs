@@ -4,7 +4,6 @@
 //! Second parameter is an optional path to CA store.
 
 use std::str::FromStr;
-#[cfg(any(feature = "aws-lc-rs", feature = "ring"))]
 use std::sync::Arc;
 use std::{env, io};
 
@@ -31,10 +30,6 @@ fn error(err: String) -> io::Error {
 
 #[tokio::main]
 async fn run_client() -> io::Result<()> {
-    #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
-    #[expect(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    #[cfg(feature = "aws-lc-rs")]
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
 
     // First parameter is target URL (mandatory).

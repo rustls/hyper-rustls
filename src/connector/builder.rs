@@ -30,9 +30,9 @@ use crate::config::ConfigBuilderExt;
 ///
 /// # #[cfg(all(feature = "webpki-roots", feature = "http1", feature="aws-lc-rs"))]
 /// # {
-/// # let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 ///     let https = HttpsConnectorBuilder::new()
-///     .with_webpki_roots()
+///     .with_provider_and_webpki_roots(rustls::crypto::aws_lc_rs::default_provider())
+///     .unwrap()
 ///     .https_only()
 ///     .enable_http1()
 ///     .build();
@@ -69,10 +69,7 @@ impl ConnectorBuilder<WantsTlsConfig> {
     /// the platform verifier.
     ///
     /// See [`ConfigBuilderExt::with_platform_verifier()`].
-    #[cfg(all(
-        any(feature = "ring", feature = "aws-lc-rs"),
-        feature = "rustls-platform-verifier"
-    ))]
+    #[cfg(all(feature = "aws-lc-rs", feature = "rustls-platform-verifier"))]
     #[deprecated(
         since = "0.27.11",
         note = "Use `with_provider_and_platform_verifier()` instead"
@@ -87,10 +84,7 @@ impl ConnectorBuilder<WantsTlsConfig> {
     /// the platform verifier.
     ///
     /// See [`ConfigBuilderExt::with_platform_verifier()`].
-    #[cfg(all(
-        any(feature = "ring", feature = "aws-lc-rs"),
-        feature = "rustls-platform-verifier"
-    ))]
+    #[cfg(all(feature = "aws-lc-rs", feature = "rustls-platform-verifier"))]
     #[deprecated(
         since = "0.27.11",
         note = "Use `with_provider_and_platform_verifier()` instead"
@@ -127,10 +121,7 @@ impl ConnectorBuilder<WantsTlsConfig> {
     /// native roots.
     ///
     /// See [`ConfigBuilderExt::with_native_roots`]
-    #[cfg(all(
-        any(feature = "ring", feature = "aws-lc-rs"),
-        feature = "rustls-native-certs"
-    ))]
+    #[cfg(all(feature = "aws-lc-rs", feature = "rustls-native-certs"))]
     #[deprecated(
         since = "0.27.11",
         note = "Use `with_provider_and_native_roots()` instead"
@@ -165,7 +156,7 @@ impl ConnectorBuilder<WantsTlsConfig> {
     /// safe defaults.
     ///
     /// See [`ConfigBuilderExt::with_webpki_roots`]
-    #[cfg(all(any(feature = "ring", feature = "aws-lc-rs"), feature = "webpki-roots"))]
+    #[cfg(all(feature = "aws-lc-rs", feature = "webpki-roots"))]
     #[deprecated(
         since = "0.27.11",
         note = "Use `with_provider_and_webpki_roots()` instead"
@@ -414,7 +405,7 @@ impl ConnectorBuilder<WantsProtocols3> {
     }
 }
 
-#[cfg(all(test, any(feature = "ring", feature = "aws-lc-rs")))]
+#[cfg(all(test, feature = "aws-lc-rs", any(feature = "http1", feature = "http2")))]
 mod tests {
     use std::sync::Arc;
 
@@ -519,13 +510,6 @@ mod tests {
     }
 
     fn provider() -> Arc<CryptoProvider> {
-        #[cfg(feature = "aws-lc-rs")]
-        {
-            return Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        }
-        #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
-        {
-            return Arc::new(rustls::crypto::ring::default_provider());
-        }
+        Arc::new(rustls::crypto::aws_lc_rs::default_provider())
     }
 }
