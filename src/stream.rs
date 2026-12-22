@@ -8,6 +8,7 @@ use hyper::rt;
 use hyper_util::client::legacy::connect::{Connected, Connection};
 
 use hyper_util::rt::TokioIo;
+use rustls::enums::ApplicationProtocol;
 use tokio_rustls::client::TlsStream;
 
 /// A stream that might be protected with TLS.
@@ -25,7 +26,7 @@ impl<T: rt::Read + rt::Write + Connection + Unpin> Connection for MaybeHttpsStre
             Self::Http(s) => s.connected(),
             Self::Https(s) => {
                 let (tcp, tls) = s.inner().get_ref();
-                if tls.alpn_protocol() == Some(b"h2") {
+                if tls.alpn_protocol() == Some(&ApplicationProtocol::Http2) {
                     tcp.inner().connected().negotiated_h2()
                 } else {
                     tcp.inner().connected()

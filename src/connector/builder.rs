@@ -7,6 +7,8 @@ use hyper_util::client::legacy::connect::HttpConnector;
     feature = "webpki-roots"
 ))]
 use rustls::crypto::CryptoProvider;
+#[cfg(feature = "http2")]
+use rustls::enums::ApplicationProtocol;
 use rustls::pki_types::ServerName;
 use rustls::ClientConfig;
 
@@ -17,6 +19,22 @@ use super::{DefaultServerNameResolver, HttpsConnector, ResolveServerName};
     feature = "rustls-platform-verifier"
 ))]
 use crate::config::ConfigBuilderExt;
+
+#[cfg(all(
+    feature = "aws-lc-rs",
+    any(
+        feature = "rustls-native-certs",
+        feature = "webpki-roots",
+        feature = "rustls-platform-verifier"
+    )
+))]
+fn default_provider() -> CryptoProvider {
+    if cfg!(feature = "tls12") {
+        rustls_aws_lc_rs::DEFAULT_PROVIDER
+    } else {
+        rustls_aws_lc_rs::DEFAULT_TLS13_PROVIDER
+    }
+}
 
 /// A builder for an [`HttpsConnector`]
 ///
@@ -31,7 +49,7 @@ use crate::config::ConfigBuilderExt;
 /// # #[cfg(all(feature = "webpki-roots", feature = "http1", feature="aws-lc-rs"))]
 /// # {
 ///     let https = HttpsConnectorBuilder::new()
-///     .with_provider_and_webpki_roots(rustls::crypto::aws_lc_rs::default_provider())
+///     .with_provider_and_webpki_roots(rustls_aws_lc_rs::DEFAULT_PROVIDER)
 ///     .unwrap()
 ///     .https_only()
 ///     .enable_http1()
@@ -65,8 +83,7 @@ impl ConnectorBuilder<WantsTlsConfig> {
         ConnectorBuilder(WantsSchemes { tls_config: config })
     }
 
-    /// Shorthand for using rustls' default crypto provider and other defaults, and
-    /// the platform verifier.
+    /// Shorthand for using AWS-LC and the platform verifier.
     ///
     /// See [`ConfigBuilderExt::with_platform_verifier()`].
     #[cfg(all(feature = "aws-lc-rs", feature = "rustls-platform-verifier"))]
@@ -80,8 +97,7 @@ impl ConnectorBuilder<WantsTlsConfig> {
             .expect("failure to initialize platform verifier")
     }
 
-    /// Shorthand for using rustls' default crypto provider and other defaults, and
-    /// the platform verifier.
+    /// Shorthand for using AWS-LC and the platform verifier.
     ///
     /// See [`ConfigBuilderExt::with_platform_verifier()`].
     #[cfg(all(feature = "aws-lc-rs", feature = "rustls-platform-verifier"))]
@@ -92,11 +108,10 @@ impl ConnectorBuilder<WantsTlsConfig> {
     pub fn try_with_platform_verifier(
         self,
     ) -> Result<ConnectorBuilder<WantsSchemes>, rustls::Error> {
-        #[expect(deprecated)]
         Ok(self.with_tls_config(
-            ClientConfig::builder()
+            ClientConfig::builder(Arc::new(default_provider()))
                 .try_with_platform_verifier()?
-                .with_no_client_auth(),
+                .with_no_client_auth()?,
         ))
     }
 
@@ -109,16 +124,15 @@ impl ConnectorBuilder<WantsTlsConfig> {
         provider: impl Into<Arc<CryptoProvider>>,
     ) -> std::io::Result<ConnectorBuilder<WantsSchemes>> {
         Ok(self.with_tls_config(
-            ClientConfig::builder_with_provider(provider.into())
-                .with_safe_default_protocol_versions()
-                .and_then(|builder| builder.try_with_platform_verifier())
+            ClientConfig::builder(provider.into())
+                .try_with_platform_verifier()
                 .map_err(std::io::Error::other)?
-                .with_no_client_auth(),
+                .with_no_client_auth()
+                .map_err(std::io::Error::other)?,
         ))
     }
 
-    /// Shorthand for using rustls' default crypto provider and safe defaults, with
-    /// native roots.
+    /// Shorthand for using AWS-LC and native roots.
     ///
     /// See [`ConfigBuilderExt::with_native_roots`]
     #[cfg(all(feature = "aws-lc-rs", feature = "rustls-native-certs"))]
@@ -127,12 +141,7 @@ impl ConnectorBuilder<WantsTlsConfig> {
         note = "Use `with_provider_and_native_roots()` instead"
     )]
     pub fn with_native_roots(self) -> std::io::Result<ConnectorBuilder<WantsSchemes>> {
-        #[expect(deprecated)]
-        Ok(self.with_tls_config(
-            ClientConfig::builder()
-                .with_native_roots()?
-                .with_no_client_auth(),
-        ))
+        self.with_provider_and_native_roots(default_provider())
     }
 
     /// Shorthand for using a custom [`CryptoProvider`] and native roots
@@ -144,16 +153,14 @@ impl ConnectorBuilder<WantsTlsConfig> {
         provider: impl Into<Arc<CryptoProvider>>,
     ) -> std::io::Result<ConnectorBuilder<WantsSchemes>> {
         Ok(self.with_tls_config(
-            ClientConfig::builder_with_provider(provider.into())
-                .with_safe_default_protocol_versions()
-                .map_err(std::io::Error::other)?
+            ClientConfig::builder(provider.into())
                 .with_native_roots()?
-                .with_no_client_auth(),
+                .with_no_client_auth()
+                .map_err(std::io::Error::other)?,
         ))
     }
 
-    /// Shorthand for using rustls' default crypto provider and its
-    /// safe defaults.
+    /// Shorthand for using AWS-LC and Mozilla roots.
     ///
     /// See [`ConfigBuilderExt::with_webpki_roots`]
     #[cfg(all(feature = "aws-lc-rs", feature = "webpki-roots"))]
@@ -162,16 +169,11 @@ impl ConnectorBuilder<WantsTlsConfig> {
         note = "Use `with_provider_and_webpki_roots()` instead"
     )]
     pub fn with_webpki_roots(self) -> ConnectorBuilder<WantsSchemes> {
-        #[expect(deprecated)]
-        self.with_tls_config(
-            ClientConfig::builder()
-                .with_webpki_roots()
-                .with_no_client_auth(),
-        )
+        self.with_provider_and_webpki_roots(default_provider())
+            .expect("invalid default TLS configuration")
     }
 
-    /// Shorthand for using a custom [`CryptoProvider`], Rustls' safe default
-    /// protocol versions and Mozilla roots
+    /// Shorthand for using a custom [`CryptoProvider`] and Mozilla roots.
     ///
     /// See [`ConfigBuilderExt::with_webpki_roots`]
     #[cfg(feature = "webpki-roots")]
@@ -180,10 +182,9 @@ impl ConnectorBuilder<WantsTlsConfig> {
         provider: impl Into<Arc<CryptoProvider>>,
     ) -> Result<ConnectorBuilder<WantsSchemes>, rustls::Error> {
         Ok(self.with_tls_config(
-            ClientConfig::builder_with_provider(provider.into())
-                .with_safe_default_protocol_versions()?
+            ClientConfig::builder(provider.into())
                 .with_webpki_roots()
-                .with_no_client_auth(),
+                .with_no_client_auth()?,
         ))
     }
 }
@@ -269,7 +270,7 @@ impl ConnectorBuilder<WantsProtocols1> {
     /// This needs to be called explicitly, no protocol is enabled by default
     #[cfg(feature = "http2")]
     pub fn enable_http2(mut self) -> ConnectorBuilder<WantsProtocols3> {
-        self.0.tls_config.alpn_protocols = vec![b"h2".to_vec()];
+        self.0.tls_config.alpn_protocols = vec![ApplicationProtocol::Http2];
         ConnectorBuilder(WantsProtocols3 {
             inner: self.0,
             enable_http1: false,
@@ -283,9 +284,9 @@ impl ConnectorBuilder<WantsProtocols1> {
     #[cfg(feature = "http2")]
     pub fn enable_all_versions(mut self) -> ConnectorBuilder<WantsProtocols3> {
         #[cfg(feature = "http1")]
-        let alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        let alpn_protocols = vec![ApplicationProtocol::Http2, ApplicationProtocol::Http11];
         #[cfg(not(feature = "http1"))]
-        let alpn_protocols = vec![b"h2".to_vec()];
+        let alpn_protocols = vec![ApplicationProtocol::Http2];
 
         self.0.tls_config.alpn_protocols = alpn_protocols;
         ConnectorBuilder(WantsProtocols3 {
@@ -354,7 +355,8 @@ impl ConnectorBuilder<WantsProtocols2> {
     /// This needs to be called explicitly, no protocol is enabled by default
     #[cfg(feature = "http2")]
     pub fn enable_http2(mut self) -> ConnectorBuilder<WantsProtocols3> {
-        self.0.inner.tls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        self.0.inner.tls_config.alpn_protocols =
+            vec![ApplicationProtocol::Http2, ApplicationProtocol::Http11];
         ConnectorBuilder(WantsProtocols3 {
             inner: self.0.inner,
             enable_http1: true,
@@ -410,6 +412,7 @@ mod tests {
     use std::sync::Arc;
 
     use rustls::crypto::CryptoProvider;
+    use rustls::enums::ApplicationProtocol;
 
     // Typical usage
     #[test]
@@ -428,12 +431,11 @@ mod tests {
     #[should_panic(expected = "ALPN protocols should not be pre-defined")]
     fn test_reject_predefined_alpn() {
         let roots = rustls::RootCertStore::empty();
-        let mut config_with_alpn = rustls::ClientConfig::builder_with_provider(provider())
-            .with_safe_default_protocol_versions()
-            .unwrap()
+        let mut config_with_alpn = rustls::ClientConfig::builder(provider())
             .with_root_certificates(roots)
-            .with_no_client_auth();
-        config_with_alpn.alpn_protocols = vec![b"fancyprotocol".to_vec()];
+            .with_no_client_auth()
+            .unwrap();
+        config_with_alpn.alpn_protocols = vec![ApplicationProtocol::from(b"fancyprotocol")];
         let _connector = super::ConnectorBuilder::new()
             .with_tls_config(config_with_alpn)
             .https_only()
@@ -445,11 +447,10 @@ mod tests {
     #[cfg(all(feature = "http1", feature = "http2"))]
     fn test_alpn() {
         let roots = rustls::RootCertStore::empty();
-        let tls_config = rustls::ClientConfig::builder_with_provider(provider())
-            .with_safe_default_protocol_versions()
-            .unwrap()
+        let tls_config = rustls::ClientConfig::builder(provider())
             .with_root_certificates(roots)
-            .with_no_client_auth();
+            .with_no_client_auth()
+            .unwrap();
         let connector = super::ConnectorBuilder::new()
             .with_tls_config(tls_config.clone())
             .https_only()
@@ -464,7 +465,10 @@ mod tests {
             .https_only()
             .enable_http2()
             .build();
-        assert_eq!(&connector.tls_config.alpn_protocols, &[b"h2".to_vec()]);
+        assert_eq!(
+            &connector.tls_config.alpn_protocols,
+            &[ApplicationProtocol::Http2]
+        );
         let connector = super::ConnectorBuilder::new()
             .with_tls_config(tls_config.clone())
             .https_only()
@@ -473,7 +477,7 @@ mod tests {
             .build();
         assert_eq!(
             &connector.tls_config.alpn_protocols,
-            &[b"h2".to_vec(), b"http/1.1".to_vec()]
+            &[ApplicationProtocol::Http2, ApplicationProtocol::Http11]
         );
         let connector = super::ConnectorBuilder::new()
             .with_tls_config(tls_config)
@@ -482,7 +486,7 @@ mod tests {
             .build();
         assert_eq!(
             &connector.tls_config.alpn_protocols,
-            &[b"h2".to_vec(), b"http/1.1".to_vec()]
+            &[ApplicationProtocol::Http2, ApplicationProtocol::Http11]
         );
     }
 
@@ -490,26 +494,31 @@ mod tests {
     #[cfg(all(not(feature = "http1"), feature = "http2"))]
     fn test_alpn_http2() {
         let roots = rustls::RootCertStore::empty();
-        let tls_config = rustls::ClientConfig::builder_with_provider(provider())
-            .with_safe_default_protocol_versions()
-            .unwrap()
+        let tls_config = rustls::ClientConfig::builder(provider())
             .with_root_certificates(roots)
-            .with_no_client_auth();
+            .with_no_client_auth()
+            .unwrap();
         let connector = super::ConnectorBuilder::new()
             .with_tls_config(tls_config.clone())
             .https_only()
             .enable_http2()
             .build();
-        assert_eq!(&connector.tls_config.alpn_protocols, &[b"h2".to_vec()]);
+        assert_eq!(
+            &connector.tls_config.alpn_protocols,
+            &[ApplicationProtocol::Http2]
+        );
         let connector = super::ConnectorBuilder::new()
             .with_tls_config(tls_config)
             .https_only()
             .enable_all_versions()
             .build();
-        assert_eq!(&connector.tls_config.alpn_protocols, &[b"h2".to_vec()]);
+        assert_eq!(
+            &connector.tls_config.alpn_protocols,
+            &[ApplicationProtocol::Http2]
+        );
     }
 
     fn provider() -> Arc<CryptoProvider> {
-        Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+        Arc::new(rustls_aws_lc_rs::DEFAULT_PROVIDER)
     }
 }

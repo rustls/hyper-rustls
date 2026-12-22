@@ -17,7 +17,7 @@
 //! let mut rt = tokio::runtime::Runtime::new().unwrap();
 //! let url = ("https://hyper.rs").parse().unwrap();
 //! let https = hyper_rustls::HttpsConnectorBuilder::new()
-//!     .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())
+//!     .with_provider_and_native_roots(rustls_aws_lc_rs::DEFAULT_PROVIDER)
 //!     .expect("no native root CA certificates found")
 //!     .https_only()
 //!     .enable_http1()
@@ -41,7 +41,7 @@ mod stream;
 
 #[cfg(feature = "logging")]
 mod log {
-    #[cfg(any(feature = "rustls-native-certs", feature = "webpki-roots"))]
+    #[cfg(feature = "rustls-native-certs")]
     pub(crate) use log::debug;
     #[cfg(feature = "rustls-native-certs")]
     pub(crate) use log::warn;
@@ -49,9 +49,9 @@ mod log {
 
 #[cfg(not(feature = "logging"))]
 mod log {
-    #[cfg(any(feature = "rustls-native-certs", feature = "webpki-roots"))]
+    #[cfg(feature = "rustls-native-certs")]
     macro_rules! debug    ( ($($tt:tt)*) => {{}} );
-    #[cfg(any(feature = "rustls-native-certs", feature = "webpki-roots"))]
+    #[cfg(feature = "rustls-native-certs")]
     pub(crate) use debug;
     #[cfg(feature = "rustls-native-certs")]
     macro_rules! warn_    ( ($($tt:tt)*) => {{}} );
